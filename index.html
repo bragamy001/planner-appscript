@@ -13,7 +13,6 @@
       <p class="text-sm text-zinc-400">Front-end no GitHub Pages • Banco de dados no Google Sheets via Apps Script</p>
     </header>
 
-    <!-- Formulário -->
     <form id="form-atividade" class="bg-zinc-900 p-4 rounded-xl border border-zinc-800 mb-6 space-y-3">
       <input type="text" id="tarefa" required placeholder="Descreva a atividade..."
         class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-red-500" />
@@ -39,7 +38,6 @@
       </div>
     </form>
 
-    <!-- Lista de Atividades -->
     <div id="loading" class="text-center text-zinc-400 text-sm py-6">Carregando atividades do Google Sheets...</div>
     <ul id="lista-atividades" class="space-y-3"></ul>
   </div>
@@ -53,41 +51,44 @@
       loading.classList.remove('hidden');
 
       try {
-        const res = await fetch(API_URL);
+        const res = await fetch(API_URL, {
+          method: 'GET',
+          redirect: 'follow'
+        });
         const json = await res.json();
         lista.innerHTML = '';
 
-        if (json.dados.length === 0) {
+        if (!json.dados || json.dados.length === 0) {
           lista.innerHTML = '<li class="text-center text-zinc-500 text-sm py-4">Nenhuma atividade cadastrada ainda.</li>';
-        }
-
-        json.dados.forEach(item => {
-          const concluida = item.status === 'Concluída';
-          const li = document.createElement('li');
-          li.className = `flex items-center justify-between p-4 rounded-xl border ${concluida ? 'bg-zinc-900/40 border-zinc-800/60 opacity-60' : 'bg-zinc-900 border-zinc-800'}`;
-          
-          li.innerHTML = `
-            <div>
-              <p class="font-medium ${concluida ? 'line-through text-zinc-500' : 'text-white'}">${item.tarefa}</p>
-              <div class="flex gap-2 mt-1 text-xs text-zinc-400">
-                <span class="bg-zinc-800 px-2 py-0.5 rounded">${item.categoria}</span>
-                <span class="bg-zinc-800 px-2 py-0.5 rounded">${item.prioridade}</span>
-                <span>• ${item.data}</span>
+        } else {
+          json.dados.forEach(item => {
+            const concluida = item.status === 'Concluída';
+            const li = document.createElement('li');
+            li.className = `flex items-center justify-between p-4 rounded-xl border ${concluida ? 'bg-zinc-900/40 border-zinc-800/60 opacity-60' : 'bg-zinc-900 border-zinc-800'}`;
+            
+            li.innerHTML = `
+              <div>
+                <p class="font-medium ${concluida ? 'line-through text-zinc-500' : 'text-white'}">${item.tarefa}</p>
+                <div class="flex gap-2 mt-1 text-xs text-zinc-400">
+                  <span class="bg-zinc-800 px-2 py-0.5 rounded">${item.categoria}</span>
+                  <span class="bg-zinc-800 px-2 py-0.5 rounded">${item.prioridade}</span>
+                  <span>• ${item.data}</span>
+                </div>
               </div>
-            </div>
-            <div class="flex gap-2">
-              <button onclick="alternarStatus('${item.id}')" class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-emerald-600/20 hover:text-emerald-400 transition">
-                ${concluida ? 'Reabrir' : 'Concluir'}
-              </button>
-              <button onclick="excluirAtividade('${item.id}')" class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-red-600/20 hover:text-red-400 transition">
-                Excluir
-              </button>
-            </div>
-          `;
-          lista.appendChild(li);
-        });
+              <div class="flex gap-2">
+                <button onclick="alternarStatus('${item.id}')" class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-emerald-600/20 hover:text-emerald-400 transition">
+                  ${concluida ? 'Reabrir' : 'Concluir'}
+                </button>
+                <button onclick="excluirAtividade('${item.id}')" class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-red-600/20 hover:text-red-400 transition">
+                  Excluir
+                </button>
+              </div>
+            `;
+            lista.appendChild(li);
+          });
+        }
       } catch (err) {
-        lista.innerHTML = '<li class="text-red-400 text-sm">Erro ao conectar com o Apps Script. Verifique a URL da implantação.</li>';
+        lista.innerHTML = `<li class="text-red-400 text-sm">Erro ao conectar com o Apps Script: ${err.message}</li>`;
       } finally {
         loading.classList.add('hidden');
       }
@@ -97,6 +98,7 @@
       document.getElementById('loading').classList.remove('hidden');
       await fetch(API_URL, {
         method: 'POST',
+        redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
       });
