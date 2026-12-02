@@ -38,78 +38,88 @@
       </div>
     </form>
 
-    <div id="loading" class="text-center text-zinc-400 text-sm py-6">Carregando atividades do Google Sheets...</div>
+    <div id="loading" class="text-center text-zinc-400 text-sm py-6">A carregar atividades do Google Sheets...</div>
     <ul id="lista-atividades" class="space-y-3"></ul>
   </div>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbzIx9PUDOjKjPd6ALKKioNb3h8upgfsa7L9kQOoXDlaSF1XMlZ7nMnSXSBpUFVVlbyh8g/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbwHIzVvOVTtWpxR9G_ciOupwYRXvJ4g8sw3rxj0UBzXxCT8et5MKi0qnUG_ASM5HnGgog/exec";
 
-    async function carregarAtividades() {
+    // Leitura via JSONP (imune a bloqueios de CORS e redirecionamentos 302 do Google)
+    function carregarAtividades() {
       const loading = document.getElementById('loading');
       const lista = document.getElementById('lista-atividades');
       loading.classList.remove('hidden');
 
-      try {
-        const res = await fetch(API_URL, {
-          method: 'GET',
-          redirect: 'follow'
-        });
-        const json = await res.json();
+      const callbackName = 'jsonp_cb_' + Date.now();
+      const script = document.createElement('script');
+
+      window[callbackName] = function(json) {
+        delete window[callbackName];
+        script.remove();
+        loading.classList.add('hidden');
         lista.innerHTML = '';
 
         if (!json.dados || json.dados.length === 0) {
           lista.innerHTML = '<li class="text-center text-zinc-500 text-sm py-4">Nenhuma atividade cadastrada ainda.</li>';
-        } else {
-          json.dados.forEach(item => {
-            const concluida = item.status === 'Concluída';
-            const li = document.createElement('li');
-            li.className = `flex items-center justify-between p-4 rounded-xl border ${concluida ? 'bg-zinc-900/40 border-zinc-800/60 opacity-60' : 'bg-zinc-900 border-zinc-800'}`;
-            
-            li.innerHTML = `
-              <div>
-                <p class="font-medium ${concluida ? 'line-through text-zinc-500' : 'text-white'}">${item.tarefa}</p>
-                <div class="flex gap-2 mt-1 text-xs text-zinc-400">
-                  <span class="bg-zinc-800 px-2 py-0.5 rounded">${item.categoria}</span>
-                  <span class="bg-zinc-800 px-2 py-0.5 rounded">${item.prioridade}</span>
-                  <span>• ${item.data}</span>
-                </div>
-              </div>
-              <div class="flex gap-2">
-                <button onclick="alternarStatus('${item.id}')" class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-emerald-600/20 hover:text-emerald-400 transition">
-                  ${concluida ? 'Reabrir' : 'Concluir'}
-                </button>
-                <button onclick="excluirAtividade('${item.id}')" class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-red-600/20 hover:text-red-400 transition">
-                  Excluir
-                </button>
-              </div>
-            `;
-            lista.appendChild(li);
-          });
+          return;
         }
-      } catch (err) {
-        lista.innerHTML = `<li class="text-red-400 text-sm">Erro ao conectar com o Apps Script: ${err.message}</li>`;
-      } finally {
+
+        json.dados.forEach(item => {
+          const concluida = item.status === 'Concluída';
+          const li = document.createElement('li');
+          li.className = `flex items-center justify-between p-4 rounded-xl border ${concluida ? 'bg-zinc-900/40 border-zinc-800/60 opacity-60' : 'bg-zinc-900 border-zinc-800'}`;
+          
+          li.innerHTML = `
+            <div>
+              <p class="font-medium ${concluida ? 'line-through text-zinc-500' : 'text-white'}">${item.tarefa}</p>
+              <div class="flex gap-2 mt-1 text-xs text-zinc-400">
+                <span class="bg-zinc-800 px-2 py-0.5 rounded">${item.categoria}</span>
+                <span class="bg-zinc-800 px-2 py-0.5 rounded">${item.prioridade}</span>
+                <span>• ${item.data}</span>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="alternarStatus('${item.id}')" class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-emerald-600/20 hover:text-emerald-400 transition">
+                ${concluida ? 'Reabrir' : 'Concluir'}
+              </button>
+              <button onclick="excluirAtividade('${item.id}')" class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-red-600/20 hover:text-red-400 transition">
+                Excluir
+              </button>
+            </div>
+          `;
+          lista.appendChild(li);
+        });
+      };
+
+      script.onerror = function() {
+        delete window[callbackName];
+        script.remove();
         loading.classList.add('hidden');
-      }
+        lista.innerHTML = '<li class="text-red-400 text-sm">Erro ao carregar script do Apps Script. Confirme se publicou uma Nova Versão.</li>';
+      };
+
+      script.src = `${API_URL}?callback=${callbackName}`;
+      document.body.appendChild(script);
     }
 
     async function enviarAcao(payload) {
       document.getElementById('loading').classList.remove('hidden');
       await fetch(API_URL, {
         method: 'POST',
-        redirect: 'follow',
+        mode: 'no-cors',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
       });
-      await carregarAtividades();
+      // Pequena pausa para o Google Sheets concluir a gravação antes de reler
+      setTimeout(carregarAtividades, 1200);
     }
 
     document.getElementById('form-atividade').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = document.getElementById('btn-salvar');
       btn.disabled = true;
-      btn.textContent = 'Salvando...';
+      btn.textContent = 'A guardar...';
 
       await enviarAcao({
         acao: 'criar',
