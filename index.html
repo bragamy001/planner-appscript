@@ -6,49 +6,201 @@
   <title>Planner Serverless | Apps Script + GitHub Pages</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-zinc-950 text-zinc-100 min-h-screen p-6 font-sans">
-  <div class="max-w-2xl mx-auto">
-    <header class="mb-8 border-b border-zinc-800 pb-4">
-      <h1 class="text-2xl font-bold text-white">Planner de Atividades</h1>
-      <p class="text-sm text-zinc-400">Front-end no GitHub Pages • Banco de dados no Google Sheets via Apps Script</p>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen p-4 md:p-8 font-sans">
+  <div class="max-w-6xl mx-auto">
+    <!-- Cabeçalho -->
+    <header class="mb-6 border-b border-zinc-800 pb-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-white tracking-tight">Planner de Atividades</h1>
+        <p class="text-sm text-zinc-400">Front-end no GitHub Pages • Banco de dados no Google Sheets via Apps Script</p>
+      </div>
+      <div id="sync-status" class="text-xs px-3 py-1.5 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-400 self-start md:self-auto">
+        Sincronizado
+      </div>
     </header>
 
-    <form id="form-atividade" class="bg-zinc-900 p-4 rounded-xl border border-zinc-800 mb-6 space-y-3">
-      <input type="text" id="tarefa" required placeholder="Descreva a atividade..."
-        class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-red-500" />
-      
-      <div class="flex gap-3">
-        <select id="categoria" class="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm flex-1">
-          <option value="Dados & IA">Dados & IA</option>
-          <option value="Arquitetura">Arquitetura</option>
-          <option value="Gestão / Reunião">Gestão / Reunião</option>
-          <option value="Estudos">Estudos</option>
-        </select>
-
-        <select id="prioridade" class="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm flex-1">
-          <option value="Alta">Alta Prioridade</option>
-          <option value="Média" selected>Média Prioridade</option>
-          <option value="Baixa">Baixa Prioridade</option>
-        </select>
-
-        <button type="submit" id="btn-salvar"
-          class="bg-red-600 hover:bg-red-700 text-white font-medium px-5 py-2 rounded-lg text-sm transition">
-          Adicionar
-        </button>
+    <!-- Cards de Resumo -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+      <div class="bg-zinc-900/90 border border-zinc-800 p-4 rounded-xl">
+        <p class="text-xs text-zinc-400">Total de Tarefas</p>
+        <p id="stat-total" class="text-2xl font-bold text-white mt-1">0</p>
       </div>
-    </form>
+      <div class="bg-zinc-900/90 border border-zinc-800 p-4 rounded-xl">
+        <p class="text-xs text-zinc-400">Pendentes</p>
+        <p id="stat-pendente" class="text-2xl font-bold text-amber-400 mt-1">0</p>
+      </div>
+      <div class="bg-zinc-900/90 border border-zinc-800 p-4 rounded-xl">
+        <p class="text-xs text-zinc-400">Em Andamento</p>
+        <p id="stat-andamento" class="text-2xl font-bold text-sky-400 mt-1">0</p>
+      </div>
+      <div class="bg-zinc-900/90 border border-zinc-800 p-4 rounded-xl">
+        <p class="text-xs text-zinc-400">Concluídas</p>
+        <p id="stat-concluida" class="text-2xl font-bold text-emerald-400 mt-1">0</p>
+      </div>
+    </div>
 
-    <div id="loading" class="text-center text-zinc-400 text-sm py-6">Sincronizando com o Google Sheets...</div>
-    <ul id="lista-atividades" class="space-y-3"></ul>
+    <!-- Layout Principal: Calendário + Gerenciador -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      
+      <!-- Coluna Esquerda: Calendário -->
+      <aside class="lg:col-span-5 bg-zinc-900 border border-zinc-800 rounded-2xl p-5 h-fit">
+        <div class="flex items-center justify-between mb-4">
+          <h2 id="cal-mes-ano" class="font-semibold text-white capitalize">Mês Ano</h2>
+          <div class="flex gap-1">
+            <button onclick="mudarMes(-1)" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs transition">◀</button>
+            <button onclick="irParaHoje()" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs transition">Hoje</button>
+            <button onclick="mudarMes(1)" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs transition">▶</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-7 text-center text-xs text-zinc-500 font-medium mb-2">
+          <div>Dom</div><div>Seg</div><div>Ter</div><div>Qua</div><div>Qui</div><div>Sex</div><div>Sáb</div>
+        </div>
+
+        <div id="cal-dias" class="grid grid-cols-7 gap-1 text-sm"></div>
+
+        <div class="mt-4 pt-4 border-t border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
+          <span id="filtro-data-label">Exibindo: Todas as datas</span>
+          <button id="btn-limpar-data" onclick="limparFiltroData()" class="hidden text-red-400 hover:underline">
+            Limpar filtro
+          </button>
+        </div>
+      </aside>
+
+      <!-- Coluna Direita: Formulário + Lista -->
+      <main class="lg:col-span-7 space-y-5">
+        <!-- Formulário de Nova Atividade -->
+        <form id="form-atividade" class="bg-zinc-900 p-5 rounded-2xl border border-zinc-800 space-y-3">
+          <div class="flex flex-col sm:flex-row gap-3">
+            <input type="text" id="tarefa" required placeholder="Descreva a nova atividade..."
+              class="flex-1 bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-red-500" />
+            <input type="date" id="data-tarefa" required
+              class="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:border-red-500" />
+          </div>
+          
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <select id="categoria" class="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm">
+              <option value="Dados & IA">Dados & IA</option>
+              <option value="Arquitetura">Arquitetura</option>
+              <option value="Gestão / Reunião">Gestão / Reunião</option>
+              <option value="Estudos">Estudos</option>
+              <option value="Pessoal">Pessoal</option>
+            </select>
+
+            <select id="prioridade" class="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm">
+              <option value="Alta">Alta Prioridade</option>
+              <option value="Média" selected>Média Prioridade</option>
+              <option value="Baixa">Baixa Prioridade</option>
+            </select>
+
+            <button type="submit" id="btn-salvar"
+              class="bg-red-600 hover:bg-red-700 text-white font-medium px-5 py-2 rounded-lg text-sm transition">
+              + Adicionar
+            </button>
+          </div>
+        </form>
+
+        <!-- Barra de Busca e Filtro de Status -->
+        <div class="flex flex-col sm:flex-row gap-3">
+          <input type="text" id="busca-texto" oninput="aplicarFiltros()" placeholder="Buscar atividade..."
+            class="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-zinc-600" />
+          <select id="filtro-status" onchange="aplicarFiltros()"
+            class="bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-sm">
+            <option value="Todos">Todos os Status</option>
+            <option value="Pendente">Pendentes</option>
+            <option value="Em Andamento">Em Andamento</option>
+            <option value="Concluída">Concluídas</option>
+          </select>
+        </div>
+
+        <!-- Lista de Tarefas -->
+        <div id="loading" class="hidden text-center text-zinc-400 text-sm py-4">Sincronizando com o Google Sheets...</div>
+        <ul id="lista-atividades" class="space-y-3"></ul>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal de Edição -->
+  <div id="modal-editar" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+        <h3 class="font-bold text-lg text-white">Editar Atividade</h3>
+        <button onclick="fecharModal()" class="text-zinc-400 hover:text-white text-sm">✕</button>
+      </div>
+
+      <form id="form-editar" class="space-y-3">
+        <input type="hidden" id="edit-id" />
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">Descrição</label>
+          <input type="text" id="edit-tarefa" required
+            class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-red-500" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">Data</label>
+            <input type="date" id="edit-data" required
+              class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-200" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">Status</label>
+            <select id="edit-status" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm">
+              <option value="Pendente">Pendente</option>
+              <option value="Em Andamento">Em Andamento</option>
+              <option value="Concluída">Concluída</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">Categoria</label>
+            <select id="edit-categoria" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm">
+              <option value="Dados & IA">Dados & IA</option>
+              <option value="Arquitetura">Arquitetura</option>
+              <option value="Gestão / Reunião">Gestão / Reunião</option>
+              <option value="Estudos">Estudos</option>
+              <option value="Pessoal">Pessoal</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">Prioridade</label>
+            <select id="edit-prioridade" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm">
+              <option value="Alta">Alta</option>
+              <option value="Média">Média</option>
+              <option value="Baixa">Baixa</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t border-zinc-800">
+          <button type="button" onclick="fecharModal()"
+            class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sm transition">Cancelar</button>
+          <button type="submit" id="btn-salvar-edicao"
+            class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-medium text-sm transition">Salvar Alterações</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbx9SXaNPcY2He8urSuuPrGz_KOqJ2_f_Om_91f6LW30bt12IuY9REmFn--NAKOntVhC2A/exec";
 
+    let todasAtividades = [];
+    let dataAtualCal = new Date();
+    let dataSelecionada = null; // formato YYYY-MM-DD
+
+    // Define data de hoje no campo de criação
+    const hojeISO = new Date().toISOString().split('T')[0];
+    document.getElementById('data-tarefa').value = hojeISO;
+
     function chamarAppsScript(params = {}) {
       return new Promise((resolve, reject) => {
         const loading = document.getElementById('loading');
+        const syncStatus = document.getElementById('sync-status');
         loading.classList.remove('hidden');
+        syncStatus.textContent = 'Sincronizando...';
+        syncStatus.className = 'text-xs px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400';
 
         const callbackName = 'jsonp_cb_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
         const query = new URLSearchParams({ ...params, callback: callbackName }).toString();
@@ -58,7 +210,13 @@
           delete window[callbackName];
           script.remove();
           loading.classList.add('hidden');
-          renderizarLista(json.dados || []);
+          syncStatus.textContent = '● Conectado ao Sheets';
+          syncStatus.className = 'text-xs px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400';
+
+          todasAtividades = json.dados || [];
+          atualizarEstatisticas();
+          renderizarCalendario();
+          aplicarFiltros();
           resolve(json);
         };
 
@@ -66,8 +224,8 @@
           delete window[callbackName];
           script.remove();
           loading.classList.add('hidden');
-          document.getElementById('lista-atividades').innerHTML =
-            '<li class="text-red-400 text-sm">Erro ao comunicar com o Apps Script. Confirme se a implantação está publicada como "Qualquer pessoa".</li>';
+          syncStatus.textContent = '● Erro de conexão';
+          syncStatus.className = 'text-xs px-3 py-1.5 rounded-full bg-red-500/10 border border-red-500/30 text-red-400';
           reject(new Error('Erro JSONP'));
         };
 
@@ -76,42 +234,167 @@
       });
     }
 
+    function atualizarEstatisticas() {
+      document.getElementById('stat-total').textContent = todasAtividades.length;
+      document.getElementById('stat-pendente').textContent = todasAtividades.filter(a => a.status === 'Pendente').length;
+      document.getElementById('stat-andamento').textContent = todasAtividades.filter(a => a.status === 'Em Andamento').length;
+      document.getElementById('stat-concluida').textContent = todasAtividades.filter(a => a.status === 'Concluída').length;
+    }
+
+    // --- CALENDÁRIO ---
+    function renderizarCalendario() {
+      const ano = dataAtualCal.getFullYear();
+      const mes = dataAtualCal.getMonth();
+      const nomeMes = dataAtualCal.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+      document.getElementById('cal-mes-ano').textContent = nomeMes;
+
+      const primeiroDiaSemana = new Date(ano, mes, 1).getDay();
+      const ultimoDiaMes = new Date(ano, mes + 1, 0).getDate();
+      const container = document.getElementById('cal-dias');
+      container.innerHTML = '';
+
+      // Espaços vazios antes do dia 1
+      for (let i = 0; i < primeiroDiaSemana; i++) {
+        container.innerHTML += `<div></div>`;
+      }
+
+      for (let dia = 1; dia <= ultimoDiaMes; dia++) {
+        const dataStr = `${ano}-${String(mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+        const tarefasDia = todasAtividades.filter(t => t.data === dataStr);
+        const ehHoje = dataStr === hojeISO;
+        const ehSelecionado = dataStr === dataSelecionada;
+
+        let classes = 'h-10 rounded-xl flex flex-col items-center justify-center relative transition border ';
+        if (ehSelecionado) {
+          classes += 'bg-red-600 border-red-500 text-white font-bold';
+        } else if (ehHoje) {
+          classes += 'bg-zinc-800 border-zinc-600 text-white font-semibold';
+        } else {
+          classes += 'bg-zinc-950/60 border-transparent hover:border-zinc-700 text-zinc-300';
+        }
+
+        const indicador = tarefasDia.length > 0
+          ? `<span class="w-1.5 h-1.5 rounded-full ${ehSelecionado ? 'bg-white' : 'bg-red-500'} mt-0.5"></span>`
+          : `<span class="w-1.5 h-1.5 mt-0.5"></span>`;
+
+        container.innerHTML += `
+          <button onclick="selecionarDia('${dataStr}')" class="${classes}" title="${tarefasDia.length} atividade(s)">
+            <span class="text-xs leading-none">${dia}</span>
+            ${indicador}
+          </button>
+        `;
+      }
+    }
+
+    function mudarMes(delta) {
+      dataAtualCal.setMonth(dataAtualCal.getMonth() + delta);
+      renderizarCalendario();
+    }
+
+    function irParaHoje() {
+      dataAtualCal = new Date();
+      selecionarDia(hojeISO);
+    }
+
+    function selecionarDia(dataStr) {
+      if (dataSelecionada === dataStr) {
+        limparFiltroData();
+        return;
+      }
+      dataSelecionada = dataStr;
+      document.getElementById('data-tarefa').value = dataStr;
+      const [ano, mes, dia] = dataStr.split('-');
+      document.getElementById('filtro-data-label').textContent = `Exibindo: ${dia}/${mes}/${ano}`;
+      document.getElementById('btn-limpar-data').classList.remove('hidden');
+      renderizarCalendario();
+      aplicarFiltros();
+    }
+
+    function limparFiltroData() {
+      dataSelecionada = null;
+      document.getElementById('filtro-data-label').textContent = 'Exibindo: Todas as datas';
+      document.getElementById('btn-limpar-data').classList.add('hidden');
+      renderizarCalendario();
+      aplicarFiltros();
+    }
+
+    // --- FILTROS E LISTA ---
+    function aplicarFiltros() {
+      const texto = document.getElementById('busca-texto').value.toLowerCase();
+      const statusFiltro = document.getElementById('filtro-status').value;
+
+      const filtradas = todasAtividades.filter(item => {
+        const bateTexto = item.tarefa.toLowerCase().includes(texto) || item.categoria.toLowerCase().includes(texto);
+        const bateStatus = statusFiltro === 'Todos' || item.status === statusFiltro;
+        const bateData = !dataSelecionada || item.data === dataSelecionada;
+        return bateTexto && bateStatus && bateData;
+      });
+
+      renderizarLista(filtradas);
+    }
+
+    function formatarDataBR(dataISO) {
+      if (!dataISO || !dataISO.includes('-')) return dataISO || 'Sem data';
+      const [ano, mes, dia] = dataISO.split('-');
+      return `${dia}/${mes}/${ano}`;
+    }
+
     function renderizarLista(dados) {
       const lista = document.getElementById('lista-atividades');
       lista.innerHTML = '';
 
       if (dados.length === 0) {
-        lista.innerHTML = '<li class="text-center text-zinc-500 text-sm py-4">Nenhuma atividade cadastrada ainda.</li>';
+        lista.innerHTML = '<li class="text-center text-zinc-500 text-sm py-8 bg-zinc-900/50 rounded-2xl border border-zinc-800/60">Nenhuma atividade encontrada para este filtro.</li>';
         return;
       }
 
       dados.forEach(item => {
         const concluida = item.status === 'Concluída';
+        const corPrioridade = item.prioridade === 'Alta'
+          ? 'text-red-400 bg-red-500/10 border-red-500/20'
+          : item.prioridade === 'Média'
+            ? 'text-amber-400 bg-amber-500/10 border-amber-500/20'
+            : 'text-zinc-400 bg-zinc-800 border-zinc-700';
+
         const li = document.createElement('li');
-        li.className = `flex items-center justify-between p-4 rounded-xl border ${concluida ? 'bg-zinc-900/40 border-zinc-800/60 opacity-60' : 'bg-zinc-900 border-zinc-800'}`;
+        li.className = `p-4 rounded-2xl border transition ${concluida ? 'bg-zinc-900/40 border-zinc-800/60 opacity-65' : 'bg-zinc-900 border-zinc-800'}`;
         
         li.innerHTML = `
-          <div>
-            <p class="font-medium ${concluida ? 'line-through text-zinc-500' : 'text-white'}">${item.tarefa}</p>
-            <div class="flex gap-2 mt-1 text-xs text-zinc-400">
-              <span class="bg-zinc-800 px-2 py-0.5 rounded">${item.categoria}</span>
-              <span class="bg-zinc-800 px-2 py-0.5 rounded">${item.prioridade}</span>
-              <span>• ${item.data}</span>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1.5">
+              <p class="font-medium ${concluida ? 'line-through text-zinc-500' : 'text-white'}">${item.tarefa}</p>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="bg-zinc-800 text-zinc-300 px-2.5 py-0.5 rounded-md">${item.categoria}</span>
+                <span class="px-2.5 py-0.5 rounded-md border ${corPrioridade}">${item.prioridade}</span>
+                <span class="text-zinc-400">📅 ${formatarDataBR(item.data)}</span>
+              </div>
             </div>
-          </div>
-          <div class="flex gap-2">
-            <button onclick="alternarStatus('${item.id}')" class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-emerald-600/20 hover:text-emerald-400 transition">
-              ${concluida ? 'Reabrir' : 'Concluir'}
-            </button>
-            <button onclick="excluirAtividade('${item.id}')" class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-red-600/20 hover:text-red-400 transition">
-              Excluir
-            </button>
+
+            <div class="flex items-center gap-2 self-end sm:self-center">
+              <select onchange="alterarStatusRapido('${item.id}', this.value)"
+                class="bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none">
+                <option value="Pendente" ${item.status === 'Pendente' ? 'selected' : ''}>Pendente</option>
+                <option value="Em Andamento" ${item.status === 'Em Andamento' ? 'selected' : ''}>Em Andamento</option>
+                <option value="Concluída" ${item.status === 'Concluída' ? 'selected' : ''}>Concluída</option>
+              </select>
+
+              <button onclick="abrirModalEditar('${item.id}')" title="Editar"
+                class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-sky-600/20 hover:text-sky-400 transition">
+                Editar
+              </button>
+
+              <button onclick="excluirAtividade('${item.id}')" title="Apagar"
+                class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-red-600/20 hover:text-red-400 transition">
+                Apagar
+              </button>
+            </div>
           </div>
         `;
         lista.appendChild(li);
       });
     }
 
+    // --- AÇÕES CRUD ---
     document.getElementById('form-atividade').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = document.getElementById('btn-salvar');
@@ -121,24 +404,68 @@
       await chamarAppsScript({
         acao: 'criar',
         tarefa: document.getElementById('tarefa').value,
+        data: document.getElementById('data-tarefa').value,
         categoria: document.getElementById('categoria').value,
-        prioridade: document.getElementById('prioridade').value
+        prioridade: document.getElementById('prioridade').value,
+        status: 'Pendente'
       });
 
       document.getElementById('tarefa').value = '';
       btn.disabled = false;
-      btn.textContent = 'Adicionar';
+      btn.textContent = '+ Adicionar';
     });
 
-    function alternarStatus(id) {
-      chamarAppsScript({ acao: 'concluir', id });
+    function alterarStatusRapido(id, novoStatus) {
+      chamarAppsScript({ acao: 'status', id, status: novoStatus });
     }
 
     function excluirAtividade(id) {
-      chamarAppsScript({ acao: 'excluir', id });
+      if (confirm('Deseja realmente apagar esta atividade da planilha?')) {
+        chamarAppsScript({ acao: 'excluir', id });
+      }
     }
 
-    // Carrega a lista inicial
+    // --- MODAL DE EDIÇÃO ---
+    function abrirModalEditar(id) {
+      const item = todasAtividades.find(a => a.id === id);
+      if (!item) return;
+
+      document.getElementById('edit-id').value = item.id;
+      document.getElementById('edit-tarefa').value = item.tarefa;
+      document.getElementById('edit-data').value = item.data || hojeISO;
+      document.getElementById('edit-status').value = item.status || 'Pendente';
+      document.getElementById('edit-categoria').value = item.categoria || 'Dados & IA';
+      document.getElementById('edit-prioridade').value = item.prioridade || 'Média';
+
+      document.getElementById('modal-editar').classList.remove('hidden');
+    }
+
+    function fecharModal() {
+      document.getElementById('modal-editar').classList.add('hidden');
+    }
+
+    document.getElementById('form-editar').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btn-salvar-edicao');
+      btn.disabled = true;
+      btn.textContent = 'Salvando...';
+
+      await chamarAppsScript({
+        acao: 'editar',
+        id: document.getElementById('edit-id').value,
+        tarefa: document.getElementById('edit-tarefa').value,
+        data: document.getElementById('edit-data').value,
+        status: document.getElementById('edit-status').value,
+        categoria: document.getElementById('edit-categoria').value,
+        prioridade: document.getElementById('edit-prioridade').value
+      });
+
+      btn.disabled = false;
+      btn.textContent = 'Salvar Alterações';
+      fecharModal();
+    });
+
+    // Inicializa
     chamarAppsScript();
   </script>
 </body>
