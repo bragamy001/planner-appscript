@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Planner Serverless | Apps Script + GitHub Pages</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen p-6 font-sans">
+  <div class="max-w-2xl mx-auto">
+    <header class="mb-8 border-b border-zinc-800 pb-4">
+      <h1 class="text-2xl font-bold text-white">Planner de Atividades</h1>
+      <p class="text-sm text-zinc-400">Front-end no GitHub Pages • Banco de dados no Google Sheets via Apps Script</p>
+    </header>
+
+    <!-- Formulário -->
+    <form id="form-atividade" class="bg-zinc-900 p-4 rounded-xl border border-zinc-800 mb-6 space-y-3">
+      <input type="text" id="tarefa" required placeholder="Descreva a atividade..."
+        class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-red-500" />
+      
+      <div class="flex gap-3">
+        <select id="categoria" class="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm flex-1">
+          <option value="Dados & IA">Dados & IA</option>
+          <option value="Arquitetura">Arquitetura</option>
+          <option value="Gestão / Reunião">Gestão / Reunião</option>
+          <option value="Estudos">Estudos</option>
+        </select>
+
+        <select id="prioridade" class="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm flex-1">
+          <option value="Alta">Alta Prioridade</option>
+          <option value="Média" selected>Média Prioridade</option>
+          <option value="Baixa">Baixa Prioridade</option>
+        </select>
+
+        <button type="submit" id="btn-salvar"
+          class="bg-red-600 hover:bg-red-700 text-white font-medium px-5 py-2 rounded-lg text-sm transition">
+          Adicionar
+        </button>
+      </div>
+    </form>
+
+    <!-- Lista de Atividades -->
+    <div id="loading" class="text-center text-zinc-400 text-sm py-6">Carregando atividades do Google Sheets...</div>
+    <ul id="lista-atividades" class="space-y-3"></ul>
+  </div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbzIx9PUDOjKjPd6ALKKioNb3h8upgfsa7L9kQOoXDlaSF1XMlZ7nMnSXSBpUFVVlbyh8g/exec";
+
+    async function carregarAtividades() {
+      const loading = document.getElementById('loading');
+      const lista = document.getElementById('lista-atividades');
+      loading.classList.remove('hidden');
+
+      try {
+        const res = await fetch(API_URL);
+        const json = await res.json();
+        lista.innerHTML = '';
+
+        if (json.dados.length === 0) {
+          lista.innerHTML = '<li class="text-center text-zinc-500 text-sm py-4">Nenhuma atividade cadastrada ainda.</li>';
+        }
+
+        json.dados.forEach(item => {
+          const concluida = item.status === 'Concluída';
+          const li = document.createElement('li');
+          li.className = `flex items-center justify-between p-4 rounded-xl border ${concluida ? 'bg-zinc-900/40 border-zinc-800/60 opacity-60' : 'bg-zinc-900 border-zinc-800'}`;
+          
+          li.innerHTML = `
+            <div>
+              <p class="font-medium ${concluida ? 'line-through text-zinc-500' : 'text-white'}">${item.tarefa}</p>
+              <div class="flex gap-2 mt-1 text-xs text-zinc-400">
+                <span class="bg-zinc-800 px-2 py-0.5 rounded">${item.categoria}</span>
+                <span class="bg-zinc-800 px-2 py-0.5 rounded">${item.prioridade}</span>
+                <span>• ${item.data}</span>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="alternarStatus('${item.id}')" class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-emerald-600/20 hover:text-emerald-400 transition">
+                ${concluida ? 'Reabrir' : 'Concluir'}
+              </button>
+              <button onclick="excluirAtividade('${item.id}')" class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-red-600/20 hover:text-red-400 transition">
+                Excluir
+              </button>
+            </div>
+          `;
+          lista.appendChild(li);
+        });
+      } catch (err) {
+        lista.innerHTML = '<li class="text-red-400 text-sm">Erro ao conectar com o Apps Script. Verifique a URL da implantação.</li>';
+      } finally {
+        loading.classList.add('hidden');
+      }
+    }
+
+    async function enviarAcao(payload) {
+      document.getElementById('loading').classList.remove('hidden');
+      await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      await carregarAtividades();
+    }
+
+    document.getElementById('form-atividade').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btn-salvar');
+      btn.disabled = true;
+      btn.textContent = 'Salvando...';
+
+      await enviarAcao({
+        acao: 'criar',
+        tarefa: document.getElementById('tarefa').value,
+        categoria: document.getElementById('categoria').value,
+        prioridade: document.getElementById('prioridade').value
+      });
+
+      document.getElementById('tarefa').value = '';
+      btn.disabled = false;
+      btn.textContent = 'Adicionar';
+    });
+
+    function alternarStatus(id) {
+      enviarAcao({ acao: 'concluir', id });
+    }
+
+    function excluirAtividade(id) {
+      enviarAcao({ acao: 'excluir', id });
+    }
+
+    carregarAtividades();
+  </script>
+</body>
+</html>
