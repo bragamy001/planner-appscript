@@ -38,7 +38,7 @@
       </div>
     </form>
 
-    <div id="loading" class="text-center text-zinc-400 text-sm py-6">A carregar atividades do Google Sheets...</div>
+    <div id="loading" class="text-center text-zinc-400 text-sm py-6">Carregando atividades do Google Sheets...</div>
     <ul id="lista-atividades" class="space-y-3"></ul>
   </div>
 
@@ -96,7 +96,7 @@
         delete window[callbackName];
         script.remove();
         loading.classList.add('hidden');
-        lista.innerHTML = '<li class="text-red-400 text-sm">Erro ao carregar script do Apps Script. Confirme se publicou uma Nova Versão.</li>';
+        lista.innerHTML = '<li class="text-red-400 text-sm">Erro ao carregar script do Apps Script. Confirme se o Code.gs está atualizado e publicado como Nova Versão.</li>';
       };
 
       script.src = `${API_URL}?callback=${callbackName}`;
@@ -111,7 +111,6 @@
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
       });
-      // Pequena pausa para o Google Sheets concluir a gravação antes de reler
       setTimeout(carregarAtividades, 1200);
     }
 
@@ -119,7 +118,7 @@
       e.preventDefault();
       const btn = document.getElementById('btn-salvar');
       btn.disabled = true;
-      btn.textContent = 'A guardar...';
+      btn.textContent = 'Salvando...';
 
       await enviarAcao({
         acao: 'criar',
